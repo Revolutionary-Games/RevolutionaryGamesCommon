@@ -207,7 +207,7 @@ public class RewriteTool : CodeCheck
 
         public override SyntaxNode? VisitMethodDeclaration(MethodDeclarationSyntax node)
         {
-            if (!inInterface || node.Modifiers.Count >= 1)
+            if (!inInterface || node.Modifiers.Count >= 1 || node.Body != null || node.ExpressionBody != null)
                 return base.VisitMethodDeclaration(node);
 
             runData.OutputTextWithMutex(
@@ -224,8 +224,12 @@ public class RewriteTool : CodeCheck
 
         public override SyntaxNode? VisitPropertyDeclaration(PropertyDeclarationSyntax node)
         {
-            if (!inInterface || node.Modifiers.Count >= 1)
+            if (!inInterface || node.Modifiers.Count >= 1 || node.ExpressionBody != null ||
+                (node.AccessorList is { } accessorList &&
+                    accessorList.Accessors.Any(accessor => accessor.Body != null || accessor.ExpressionBody != null)))
+            {
                 return base.VisitPropertyDeclaration(node);
+            }
 
             runData.OutputTextWithMutex(
                 $"{GetLocation(node.Span)} had an interface property with missing access modifiers");
