@@ -467,6 +467,28 @@ public static class GitRunHelpers
         return result.Output.Trim();
     }
 
+    /// <summary>
+    ///   Lists untracked files that are not ignored by git
+    /// </summary>
+    /// <returns>Newline separated list of file paths relative to the folder</returns>
+    [UnsupportedOSPlatform("browser")]
+    public static async Task<string> ListUntrackedFiles(string folder, CancellationToken cancellationToken)
+    {
+        var startInfo = PrepareToRunGit(folder, false);
+
+        startInfo.ArgumentList.Add("ls-files");
+        startInfo.ArgumentList.Add("--others");
+        startInfo.ArgumentList.Add("--exclude-standard");
+
+        var result = await ProcessRunHelpers.RunProcessAsync(startInfo, cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new Exception($"Failed to list untracked files, process exited with error: {result.FullOutput}");
+        }
+
+        return result.Output.Trim();
+    }
+
     [UnsupportedOSPlatform("browser")]
     public static async Task<string> Clean(string folder, CancellationToken cancellationToken,
         bool removeUntrackedDirectories = true)

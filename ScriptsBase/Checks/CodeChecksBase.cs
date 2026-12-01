@@ -124,9 +124,23 @@ public abstract class CodeChecksBase<T>
         if (setupResult != 0)
             return setupResult;
 
+        if (Options.PreCommitMode && Options.DiffOnly)
+        {
+            RunData.OutputErrorWithMutex("Pre-commit mode and diff only mode cannot be used at the same time");
+            return 1;
+        }
+
         if (Options.PreCommitMode)
         {
             await SetupPreCommitMode(tokenSource.Token);
+        }
+        else if (Options.DiffOnly)
+        {
+            if (!await SetupDiffOnlyMode(tokenSource.Token))
+            {
+                ColourConsole.WriteSuccessLine("No files with pending changes to check");
+                return 0;
+            }
         }
 
         SetupRunDataObject();
@@ -144,8 +158,8 @@ public abstract class CodeChecksBase<T>
         }
         finally
         {
-            if (Options.PreCommitMode)
-                TeardownPreCommitMode();
+            if (Options.PreCommitMode || Options.DiffOnly)
+                TeardownChangedFilesList();
         }
 
         if (RunData.Errors)
@@ -232,7 +246,34 @@ public abstract class CodeChecksBase<T>
         await File.WriteAllTextAsync(OnlyChangedFileDetector.ONLY_FILE_LIST, diff, Encoding.UTF8, cancellationToken);
     }
 
-    private void TeardownPreCommitMode()
+    /// <summary>
+    ///   Writes the list of files with pending changes (staged, unstaged and untracked) to be checked
+    /// </summary>
+    /// <returns>False if there are no files to check</returns>
+    private async Task<bool> SetupDiffOnlyMode(CancellationToken cancellationToken)
+    {
+        RunData.OutputInfoWithMutex("Preparing to check only files with pending changes");
+
+        var staged = await GitRunHelpers.DiffNameOnly("./", true, cancellationToken);
+        var unstaged = await GitRunHelpers.DiffNameOnly("./", false, cancellationToken);
+        var untracked = await GitRunHelpers.ListUntrackedFiles("./", cancellationToken);
+
+        // Deleted files and changed submodules are included in the diff, but those can't be checked as files
+        var files = string.Join('\n', staged, unstaged, untracked)
+            .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct()
+            .Where(File.Exists).ToList();
+
+        if (files.Count < 1)
+            return false;
+
+        RunData.OutputInfoWithMutex($"Checking {files.Count} file(s) with pending changes");
+
+        await File.WriteAllLinesAsync(OnlyChangedFileDetector.ONLY_FILE_LIST, files, Encoding.UTF8,
+            cancellationToken);
+        return true;
+    }
+
+    private void TeardownChangedFilesList()
     {
         try
         {

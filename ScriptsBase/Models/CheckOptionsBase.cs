@@ -17,6 +17,10 @@ public class CheckOptionsBase : ScriptOptionsBase
         HelpText = "Run in pre-commit mode (automatically build list of changes)")]
     public bool PreCommitMode { get; set; }
 
+    [Option("diff-only", Required = false, Default = false,
+        HelpText = "Only check files with pending changes (staged, unstaged and untracked files)")]
+    public bool DiffOnly { get; set; }
+
     [Option("include", Required = false,
         HelpText = "Include files to run on (if specified overwrites the default behaviour of running on all files)")]
     public IList<string>? Include { get; set; }
