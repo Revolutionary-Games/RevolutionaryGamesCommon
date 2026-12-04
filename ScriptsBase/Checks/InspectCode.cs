@@ -104,19 +104,21 @@ public class InspectCode : JetBrainsCheck
             if (IsAlwaysIgnoredJetBrainsIssue(sarifResult.RuleId, text))
                 continue;
 
+            if (!issuesFound)
+            {
+                runData.ReportError("Code inspection detected issues:");
+                issuesFound = true;
+            }
+
             var locationFound = false;
 
-            foreach (var location in sarifResult.Locations.Select(location => location.PhysicalLocation))
+            foreach (var location in sarifResult.Locations?.Select(l => l.PhysicalLocation) ??
+                     Enumerable.Empty<PhysicalLocation>())
             {
-                if (location == null)
+                if (location.ArtifactLocation?.Uri == null)
                     continue;
 
-                if (!issuesFound)
-                {
-                    runData.ReportError("Code inspection detected issues:");
-                    issuesFound = true;
-                    locationFound = true;
-                }
+                locationFound = true;
 
                 if (!location.ArtifactLocation.TryReconstructAbsoluteUri(sarifResult.Run.OriginalUriBaseIds,
                         out var resolvedUri))
@@ -133,16 +135,23 @@ public class InspectCode : JetBrainsCheck
                     file :
                     RemovePotentialFilePrefix(location.ArtifactLocation.Uri.ToString());
 
-                runData.OutputErrorWithMutex(
-                    $"{reportFile}:{location.Region.StartLine} {text} type: {sarifResult.RuleId}");
+                var region = location.Region;
+
+                // Some issues (for example file-level ones) don't have a line associated with them
+                var line = region is { StartLine: > 0 } ? region.StartLine.ToString() : "(unknown line)";
+
+                runData.OutputErrorWithMutex($"{reportFile}:{line} {text} type: {sarifResult.RuleId}");
+
+                if (region == null)
+                    continue;
 
                 // TODO: determine if the offset counts "\r\n" as one or two characters
-                var offsetStart = location.Region.CharOffset;
-                var length = location.Region.CharLength;
+                var offsetStart = region.CharOffset;
+                var length = region.CharLength;
 
                 PrepareFileForReporting(file);
 
-                if (length < 1 || offsetStart < 0 || lastLoadedFileReportingData.Length <= offsetStart + length)
+                if (length < 1 || offsetStart < 0 || lastLoadedFileReportingData.Length < offsetStart + length)
                 {
                     runData.OutputWarningWithMutex(
                         $"Offset ({offsetStart}) specified in previous error could not be read in the file");
@@ -160,14 +169,17 @@ public class InspectCode : JetBrainsCheck
 
             if (!locationFound)
             {
-                if (!issuesFound)
-                {
-                    runData.ReportError("Code inspection detected issues:");
-                    issuesFound = true;
-                }
+                runData.OutputErrorWithMutex(
+                    $"Problem with no physical location detected: {text} type: {sarifResult.RuleId}");
 
-                runData.OutputErrorWithMutex($"Problem with no physical location detected: {text}");
-                runData.OutputTextWithMutex(sarifResult.ToString() ?? "SARIF to string failed");
+                var logicalLocations = sarifResult.Locations?.SelectMany(l =>
+                        l.LogicalLocations ?? Enumerable.Empty<LogicalLocation>())
+                    .Select(l => l.FullyQualifiedName ?? l.Name).Where(n => !string.IsNullOrEmpty(n)).ToList();
+
+                if (logicalLocations is { Count: > 0 })
+                {
+                    runData.OutputTextWithMutex($"Logical location(s): {string.Join(", ", logicalLocations)}");
+                }
             }
 
             try
@@ -201,7 +213,7 @@ public class InspectCode : JetBrainsCheck
 
         if (issuesFound)
         {
-            runData.OutputErrorWithMutex("Code inspection detected issues, see inspect_results.xml");
+            runData.OutputErrorWithMutex($"Code inspection detected issues, see {InspectResultFile}");
         }
         else
         {
