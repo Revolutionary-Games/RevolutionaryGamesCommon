@@ -16,13 +16,27 @@ using Microsoft.CodeAnalysis.Text;
 using Utilities;
 
 /// <summary>
-///   Uses our custom special logic to do some rewriting in
+///   Uses our custom special logic to do some rewriting in. Also does some checks that can't be automatically fixed
+///   and just report errors.
 /// </summary>
 public class RewriteTool : CodeCheck
 {
     private const string NoModifierPlacementType = "no modifier";
 
     private const string StartFileEnumerateFolder = "./";
+
+    /// <summary>
+    ///   Names that <see cref="System.ComponentModel.DescriptionAttribute"/> can be referred to with in code
+    /// </summary>
+    private static readonly IReadOnlyCollection<string> DescriptionAttributeNames =
+    [
+        "Description",
+        "DescriptionAttribute",
+        "System.ComponentModel.Description",
+        "System.ComponentModel.DescriptionAttribute",
+        "global::System.ComponentModel.Description",
+        "global::System.ComponentModel.DescriptionAttribute",
+    ];
 
     /// <summary>
     ///   Basic order of class members, see <see cref="Rewriter.MemberOrderComparer"/> for the full implementation
@@ -167,7 +181,7 @@ public class RewriteTool : CodeCheck
 
         var oldRoot = await syntaxTree.GetRootAsync(cancellationToken);
 
-        var rewriter = new Rewriter(runData, sourceText);
+        var rewriter = new Rewriter(runData, sourceText, file);
 
         var newRoot = rewriter.Visit(oldRoot);
 
@@ -188,7 +202,7 @@ public class RewriteTool : CodeCheck
         return false;
     }
 
-    private sealed class Rewriter(CodeCheckRun runData, SourceText sourceText) : CSharpSyntaxRewriter
+    private sealed class Rewriter(CodeCheckRun runData, SourceText sourceText, string file) : CSharpSyntaxRewriter
     {
         private readonly bool usesArchiveMethods = DetectStaticArchive(sourceText);
 
@@ -241,6 +255,38 @@ public class RewriteTool : CodeCheck
                 node.Initializer, node.SemicolonToken);
 
             return newNode;
+        }
+
+        /// <summary>
+        ///   Checks that if any enum member has a description attribute, then all of them have one. Enums with
+        ///   descriptions are used for translated text, so a member missing one causes a runtime error when its
+        ///   text is needed. This only reports errors as the missing descriptions can't be automatically generated.
+        /// </summary>
+        public override SyntaxNode? VisitEnumDeclaration(EnumDeclarationSyntax node)
+        {
+            var missing = new List<string>();
+            var hasDescriptions = false;
+
+            foreach (var member in node.Members)
+            {
+                if (HasDescriptionAttribute(member))
+                {
+                    hasDescriptions = true;
+                }
+                else
+                {
+                    missing.Add(member.Identifier.ToString());
+                }
+            }
+
+            if (hasDescriptions && missing.Count > 0)
+            {
+                runData.ReportError($"{file}: {GetLocation(node.Span)} has enum \"{node.Identifier.ToString()}\" " +
+                    "where some members have a Description attribute but the following members don't: " +
+                    string.Join(", ", missing));
+            }
+
+            return base.VisitEnumDeclaration(node);
         }
 
         /// <summary>
@@ -335,6 +381,20 @@ public class RewriteTool : CodeCheck
                     $"{indexerSyntax.ThisKeyword}{indexerSyntax.ParameterList.ToString()}",
                 _ => $"Unknown member of kind: {memberDeclarationSyntax.Kind()}",
             };
+        }
+
+        private static bool HasDescriptionAttribute(EnumMemberDeclarationSyntax member)
+        {
+            foreach (var attributeList in member.AttributeLists)
+            {
+                foreach (var attribute in attributeList.Attributes)
+                {
+                    if (DescriptionAttributeNames.Contains(attribute.Name.ToString()))
+                        return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool DetectStaticArchive(SourceText source)
