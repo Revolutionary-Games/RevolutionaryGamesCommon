@@ -1,6 +1,7 @@
 namespace SharedBase.Utilities;
 
 using System;
+using System.Runtime.InteropServices;
 using Models;
 
 public static class PlatformUtilities
@@ -12,7 +13,10 @@ public static class PlatformUtilities
     public static PackagePlatform GetCurrentPlatform()
     {
         if (OperatingSystem.IsLinux())
-            return PackagePlatform.Linux;
+        {
+            return RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ?
+                PackagePlatform.LinuxArm64 : PackagePlatform.Linux;
+        }
 
         if (OperatingSystem.IsWindows())
         {

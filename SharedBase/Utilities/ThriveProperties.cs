@@ -30,6 +30,8 @@ public static class ThriveProperties
         {
             case PackagePlatform.Linux:
                 return "linux_x11";
+            case PackagePlatform.LinuxArm64:
+                return "linux_arm64";
             case PackagePlatform.Windows:
                 return "windows_desktop";
             case PackagePlatform.Windows32:
@@ -64,6 +66,8 @@ public static class ThriveProperties
         {
             case PackagePlatform.Linux:
                 return "Linux/X11";
+            case PackagePlatform.LinuxArm64:
+                return "Linux/X11 (arm64)";
             case PackagePlatform.Windows:
                 return "Windows Desktop";
             case PackagePlatform.Windows32:
@@ -82,6 +86,7 @@ public static class ThriveProperties
         switch (platform)
         {
             case PackagePlatform.Linux:
+            case PackagePlatform.LinuxArm64:
                 return string.Empty;
             case PackagePlatform.Windows32:
             case PackagePlatform.Windows:
@@ -131,6 +136,8 @@ public static class ThriveProperties
         {
             case PackagePlatform.Linux:
                 return "linux";
+            case PackagePlatform.LinuxArm64:
+                return "linux_arm64";
             case PackagePlatform.Windows:
                 return "windows";
             case PackagePlatform.Windows32:
@@ -148,6 +155,7 @@ public static class ThriveProperties
         {
             case PackagePlatform.Mac:
             case PackagePlatform.Linux:
+            case PackagePlatform.LinuxArm64:
                 return "Thrive";
             case PackagePlatform.Windows:
             case PackagePlatform.Windows32:
@@ -167,6 +175,8 @@ public static class ThriveProperties
         {
             case PackagePlatform.Linux:
                 return "data_Thrive_linuxbsd_x86_64";
+            case PackagePlatform.LinuxArm64:
+                return "data_Thrive_linuxbsd_arm64";
             case PackagePlatform.Windows:
                 return "data_Thrive_windows_x86_64";
             case PackagePlatform.Windows32:
