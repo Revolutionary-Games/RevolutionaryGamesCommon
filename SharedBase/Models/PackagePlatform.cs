@@ -11,4 +11,5 @@ public enum PackagePlatform
     Windows32,
     Mac,
     Web,
+    LinuxArm64,
 }
