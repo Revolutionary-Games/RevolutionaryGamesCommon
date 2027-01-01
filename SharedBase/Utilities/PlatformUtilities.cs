@@ -15,7 +15,8 @@ public static class PlatformUtilities
         if (OperatingSystem.IsLinux())
         {
             return RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ?
-                PackagePlatform.LinuxArm64 : PackagePlatform.Linux;
+                PackagePlatform.LinuxArm64 :
+                PackagePlatform.Linux;
         }
 
         if (OperatingSystem.IsWindows())
